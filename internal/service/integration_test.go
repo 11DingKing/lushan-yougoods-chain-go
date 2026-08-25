@@ -316,6 +316,30 @@ func TestBulkAcceptanceReturnsPerItemSuccessAndFailure(t *testing.T) {
 	}
 }
 
+func TestBatchAcceptanceRejectsAtExpiryMoment(t *testing.T) {
+	h := newHarness(t)
+	owner, inspector, producer := h.approvedProducer(t, domain.KindTea, "expiry")
+	batch, err := h.batches.Submit(h.ctx, owner, service.BatchInput{TraceCode: "TRACE-EXPIRY", ProducerID: producer.ID, Category: domain.KindTea, Title: "expiry batch", ProducedAt: h.clock.Now().Add(-24 * time.Hour), ExpiresAt: h.clock.Now().Add(24 * time.Hour), Quantity: 10})
+	if err != nil {
+		t.Fatalf("submit batch: %v", err)
+	}
+	h.clock.Set(batch.ExpiresAt)
+	if _, err := h.batches.Accept(h.ctx, inspector, batch.ID, batch.Version, 5, "Jiangxi"); !apperror.IsCode(err, apperror.CodeExpired) {
+		t.Fatalf("expiry-moment acceptance error = %v, want expired", err)
+	}
+	var stored domain.ProductBatch
+	if err := h.store.View(h.ctx, func(tx repository.Tx) error {
+		var err error
+		stored, err = tx.BatchByID(h.ctx, batch.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if stored.State != domain.BatchSubmitted || stored.AcceptedQuantity != 0 {
+		t.Fatalf("expired acceptance leaked state: %+v", stored)
+	}
+}
+
 func TestCustodyTransferRequiresOwnerAndStore(t *testing.T) {
 	h := newHarness(t)
 	owner, _, batch := h.acceptedBatch(t, domain.KindTea, "custody", 20)

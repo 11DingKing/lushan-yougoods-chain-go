@@ -123,14 +123,10 @@ func (s *BatchService) Accept(ctx context.Context, meta RequestMeta, id, expecte
 		if err := producer.EnsureApproved(); err != nil {
 			return err
 		}
-		acceptAt := now
-		if now.Equal(batch.ExpiresAt) {
-			acceptAt = now.Add(-time.Nanosecond)
-		}
-		if !batch.AcceptanceWindowOpen(acceptAt) {
+		if !batch.AcceptanceWindowOpen(now) {
 			return apperror.Expired("batch has expired")
 		}
-		accepted, err = batch.Accept(quantity, acceptAt)
+		accepted, err = batch.Accept(quantity, now)
 		if err != nil {
 			return err
 		}
