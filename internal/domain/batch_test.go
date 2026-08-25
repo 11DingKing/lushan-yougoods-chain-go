@@ -135,3 +135,15 @@ func TestBatchIsolationAndRecallPreserveQuantities(t *testing.T) {
 		t.Fatalf("recalled batch reserve error = %v", err)
 	}
 }
+
+func TestBatchReserveRejectsExpiryBoundary(t *testing.T) {
+	t.Parallel()
+	batch := validBatch(t, KindTea, nil)
+	batch, _ = batch.Accept(80, batch.CreatedAt)
+	if batch.ReserveWindowOpen(batch.ExpiresAt) {
+		t.Fatalf("reserve window open at expiry boundary")
+	}
+	if _, err := batch.Reserve(1, batch.ExpiresAt); !apperror.IsCode(err, apperror.CodeConflict) {
+		t.Fatalf("expiry boundary reserve error = %v", err)
+	}
+}

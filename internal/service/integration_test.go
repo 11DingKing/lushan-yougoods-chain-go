@@ -344,6 +344,27 @@ func TestCustodyTransferRequiresOwnerAndStore(t *testing.T) {
 	}
 }
 
+func TestCustodyPrepareRejectsExpiryBoundary(t *testing.T) {
+	h := newHarness(t)
+	owner, _, batch := h.acceptedBatch(t, domain.KindTea, "expiry", 20)
+	storeActor, _ := h.actor(t, domain.RoleStore, "expiry-store")
+	h.clock.Set(batch.ExpiresAt)
+	if _, err := h.custody.Prepare(h.ctx, owner, batch.ID, batch.Version, storeActor.Principal.User.ID, 5); !apperror.IsCode(err, apperror.CodeExpired) {
+		t.Fatalf("expiry boundary prepare error = %v", err)
+	}
+	var stored domain.ProductBatch
+	if err := h.store.View(h.ctx, func(tx repository.Tx) error {
+		var err error
+		stored, err = tx.BatchByID(h.ctx, batch.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if stored.AvailableQuantity != 20 {
+		t.Fatalf("expired prepare reserved custody: %+v", stored)
+	}
+}
+
 func TestSaleRedemptionIsIdempotentAndRejectsMismatchedReuse(t *testing.T) {
 	h := newHarness(t)
 	_, storeActor, _, consignment := h.activeConsignment(t, "idempotent", 10, 2500)

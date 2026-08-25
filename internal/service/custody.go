@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"time"
 
 	"github.com/11DingKing/lushan-yougoods-chain-go/internal/apperror"
 	"github.com/11DingKing/lushan-yougoods-chain-go/internal/audit"
@@ -51,14 +50,10 @@ func (s *CustodyService) Prepare(ctx context.Context, meta RequestMeta, batchID,
 		if !store.Can(domain.RoleStore) {
 			return apperror.Validation("custody destination is not a store")
 		}
-		reserveAt := now
-		if now.Equal(batch.ExpiresAt) {
-			reserveAt = now.Add(-time.Nanosecond)
+		if !batch.ReserveWindowOpen(now) {
+			return apperror.Expired("batch has expired")
 		}
-		if !batch.ReserveWindowOpen(reserveAt) {
-			return apperror.Conflict("batch is not available for custody transfer")
-		}
-		reserved, err := batch.Reserve(quantity, reserveAt)
+		reserved, err := batch.Reserve(quantity, now)
 		if err != nil {
 			return err
 		}
