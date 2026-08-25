@@ -68,11 +68,14 @@ func (s *AdmissionService) List(ctx context.Context, meta RequestMeta, state dom
 	if err := meta.Require(domain.RoleInspector, domain.RoleSettlement); err != nil {
 		return nil, 0, err
 	}
+	if err := checkContext(ctx); err != nil {
+		return nil, 0, err
+	}
 	var values []domain.Producer
 	var total int
-	err := s.deps.Store.View(context.Background(), func(tx repository.Tx) error {
+	err := s.deps.Store.View(ctx, func(tx repository.Tx) error {
 		var err error
-		values, total, err = tx.ListProducers(context.Background(), state, page)
+		values, total, err = tx.ListProducers(ctx, state, page)
 		return err
 	})
 	return values, total, err
