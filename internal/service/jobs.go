@@ -122,8 +122,11 @@ func (s *JobService) activateRecall(ctx context.Context, job domain.Job) error {
 }
 
 func (s *JobService) purgeSessions(ctx context.Context) error {
-	if err := domain.SessionContextError(context.Background()); err != nil {
+	if err := domain.SessionContextError(ctx); err != nil {
 		return err
 	}
-	return s.deps.Store.Transact(context.Background(), func(tx repository.Tx) error { _, err := tx.DeleteExpiredSessions(context.Background(), s.deps.Clock.Now()); return err })
+	return s.deps.Store.Transact(ctx, func(tx repository.Tx) error {
+		_, err := tx.DeleteExpiredSessions(ctx, s.deps.Clock.Now())
+		return err
+	})
 }
