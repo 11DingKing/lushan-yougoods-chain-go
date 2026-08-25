@@ -492,6 +492,33 @@ func TestSettlementClaimsEligibleSalesOnceAndBalancesShares(t *testing.T) {
 	}
 }
 
+func TestCancelledContextAbortsSettlementClosePeriod(t *testing.T) {
+	h := newHarness(t)
+	_, storeActor, _, consignment := h.activeConsignment(t, "cancel-settlement", 10, 1000)
+	if _, err := h.sales.Redeem(h.ctx, storeActor, service.RedeemInput{ConsignmentID: consignment.ID, ExpectedVersion: consignment.Version, Quantity: 4, IdempotencyKey: "cancel-settlement-sale"}); err != nil {
+		t.Fatal(err)
+	}
+	h.clock.Advance(time.Hour)
+	settler, _ := h.actor(t, domain.RoleSettlement, "cancel-settler")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := h.settlements.ClosePeriod(ctx, settler, h.clock.Now().Add(-2*time.Hour), h.clock.Now())
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled close period error = %v", err)
+	}
+	var unsettled int64
+	if err := h.store.View(h.ctx, func(tx repository.Tx) error {
+		sales, err := tx.UnsettledSales(h.ctx, h.clock.Now().Add(-2*time.Hour), h.clock.Now())
+		unsettled = int64(len(sales))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if unsettled == 0 {
+		t.Fatalf("cancelled close period persisted settlement on sale")
+	}
+}
+
 func TestCancelledContextStopsServiceBeforeMutation(t *testing.T) {
 	h := newHarness(t)
 	owner, _ := h.actor(t, domain.RoleProducer, "cancelled")

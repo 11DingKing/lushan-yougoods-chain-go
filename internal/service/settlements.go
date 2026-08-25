@@ -32,8 +32,8 @@ func (s *SettlementService) ClosePeriod(ctx context.Context, meta RequestMeta, f
 		return domain.Settlement{}, err
 	}
 	var settlement domain.Settlement
-	err = s.deps.Store.Transact(context.Background(), func(tx repository.Tx) error {
-		sales, err := tx.UnsettledSales(context.Background(), from, until)
+	err = s.deps.Store.Transact(ctx, func(tx repository.Tx) error {
+		sales, err := tx.UnsettledSales(ctx, from, until)
 		if err != nil {
 			return err
 		}
@@ -44,7 +44,10 @@ func (s *SettlementService) ClosePeriod(ctx context.Context, meta RequestMeta, f
 		var split domain.Split
 		ids := make([]int64, 0, len(sales))
 		for _, sale := range sales {
-			batch, err := tx.BatchByID(context.Background(), sale.BatchID)
+			if err := domain.SettlementContextError(ctx); err != nil {
+				return err
+			}
+			batch, err := tx.BatchByID(ctx, sale.BatchID)
 			if err != nil {
 				return err
 			}
@@ -63,7 +66,7 @@ func (s *SettlementService) ClosePeriod(ctx context.Context, meta RequestMeta, f
 		}
 		now := s.deps.Clock.Now()
 		settlement = domain.Settlement{Reference: reference, PeriodStart: from.UTC(), PeriodEnd: until.UTC(), Split: split, GrossCents: gross, State: domain.SettlementDraft, Version: 1, CreatedAt: now}
-		settlement, err = tx.CreateSettlement(context.Background(), settlement)
+		settlement, err = tx.CreateSettlement(ctx, settlement)
 		if err != nil {
 			return err
 		}
@@ -71,14 +74,14 @@ func (s *SettlementService) ClosePeriod(ctx context.Context, meta RequestMeta, f
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateSettlement(context.Background(), posted, settlement.Version); err != nil {
+		if err := tx.UpdateSettlement(ctx, posted, settlement.Version); err != nil {
 			return err
 		}
 		settlement = posted
-		if err := tx.AssignSalesToSettlement(context.Background(), ids, settlement.ID); err != nil {
+		if err := tx.AssignSalesToSettlement(ctx, ids, settlement.ID); err != nil {
 			return err
 		}
-		return tx.AppendAudit(context.Background(), audit.Success(meta.Principal.User.ID, meta.RequestID, "settlement", reference, "close_period", fmt.Sprintf(`{"sales":%d,"gross_cents":%d}`, len(ids), gross), now))
+		return tx.AppendAudit(ctx, audit.Success(meta.Principal.User.ID, meta.RequestID, "settlement", reference, "close_period", fmt.Sprintf(`{"sales":%d,"gross_cents":%d}`, len(ids), gross), now))
 	})
 	return settlement, err
 }
