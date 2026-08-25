@@ -1,0 +1,10 @@
+.git
+.gomark-authoring
+data
+*.db
+*.db-shm
+*.db-wal
+bin
+coverage
+tmp
+.DS_Store
