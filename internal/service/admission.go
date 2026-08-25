@@ -42,10 +42,13 @@ func (s *AdmissionService) Review(ctx context.Context, meta RequestMeta, produce
 	if err := meta.Require(domain.RoleInspector); err != nil {
 		return domain.Producer{}, err
 	}
+	if err := checkContext(ctx); err != nil {
+		return domain.Producer{}, err
+	}
 	var reviewed domain.Producer
 	now := s.deps.Clock.Now()
-	err := s.deps.Store.Transact(context.Background(), func(tx repository.Tx) error {
-		current, err := tx.ProducerByID(context.Background(), producerID)
+	err := s.deps.Store.Transact(ctx, func(tx repository.Tx) error {
+		current, err := tx.ProducerByID(ctx, producerID)
 		if err != nil {
 			return err
 		}
@@ -56,10 +59,10 @@ func (s *AdmissionService) Review(ctx context.Context, meta RequestMeta, produce
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateProducer(context.Background(), reviewed, expectedVersion); err != nil {
+		if err := tx.UpdateProducer(ctx, reviewed, expectedVersion); err != nil {
 			return err
 		}
-		return tx.AppendAudit(context.Background(), audit.Success(meta.Principal.User.ID, meta.RequestID, "producer", fmt.Sprint(producerID), "review_admission", fmt.Sprintf(`{"approved":%t}`, approved), now))
+		return tx.AppendAudit(ctx, audit.Success(meta.Principal.User.ID, meta.RequestID, "producer", fmt.Sprint(producerID), "review_admission", fmt.Sprintf(`{"approved":%t}`, approved), now))
 	})
 	return reviewed, err
 }
